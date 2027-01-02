@@ -142,6 +142,11 @@ def bare(cmd: Command) -> bool:
     return cmd.verb == "push" or ("x" in cmd.args and cmd.args.get("ref") is None)
 
 
+def needs_stable_scene(job: PlanJob) -> bool:
+    """Bare coordinates cannot be rebound, and an unfinished plan may still contain them."""
+    return job.status == "asking" or any(map(bare, job.commands))
+
+
 def commit_problems(job: PlanJob, *, stopped: bool, held: str | None, task: str, fault: str | None, moved: Sequence[str] = ()) -> list[str]:
     """Why this early plan must not be used. Empty means it may be released."""
     out = []
@@ -155,9 +160,7 @@ def commit_problems(job: PlanJob, *, stopped: bool, held: str | None, task: str,
         out.append(f"fault: {fault}")
     if job.status == "error":
         out.append("request failed")
-    # Commands that name an object are checked again before they run. Bare coordinates are not, so do not trust them
-    # after something moved, nor text that may still contain some.
-    if moved and (job.status == "asking" or any(map(bare, job.commands))):
+    if moved and needs_stable_scene(job):
         out.append(f"moved: {', '.join(moved)}")
     return out
 

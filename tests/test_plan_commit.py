@@ -196,6 +196,15 @@ def test_object_that_moves_a_little_does_not_cost_the_plan():
     assert r.success and r.ahead_used == 1 and r.plan_restarts == 0
 
 
+@pytest.mark.parametrize("bare_move", [True, False])
+def test_plate_moves_after_early_plan_check_before_dispatch(bare_move):
+    early = ("move 0.15 0.15 1.0 normal\n" if bare_move else "") + PLACE
+    m = Model([now(PICK), now(PLACE)], [now(early)])
+    r, _, ex, _ = run(m, prepare=on("early_source", lambda b: nudge(b.executor)))
+    assert r.success and not any(c.startswith("move ") for c in moves(ex))
+    assert (r.ahead_used, r.ahead_dropped, r.plan_restarts) == ((0, 1, 1) if bare_move else (1, 0, 0))
+
+
 def on(kind, f, when=lambda k: True):
     """Do f(brain) right after the log line `kind`."""
     def prepare(b):

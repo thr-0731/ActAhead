@@ -29,7 +29,7 @@ from ..telemetry import Telemetry
 from ..types import ActionReceipt, Frame, ProprioState, SceneSnapshot
 from .cancel import first_of, names, outdated, until_cancelled
 from .evidence import AdmittedAction, EvidenceAdmission
-from .planjob import PlanJob, commit_problems, expect_after, after_repeats, moved_since
+from .planjob import PlanJob, commit_problems, expect_after, after_repeats, moved_since, needs_stable_scene
 from .prompt import SYSTEM_PROMPT, build_context, build_system_prompt
 
 # Dual-arm bimanual DSL verbs supported only by executors exposing `active_held_grasp_offset_xy`.
@@ -984,7 +984,11 @@ class StreamRUABrain:
             """Until the first command goes to the arm: has an object this request was built on moved?"""
             if started or self._outdated or self._restarts >= self.cfg.max_restarts or self.executor.is_done() or self.task != task_asked:
                 return
-            refs = outdated(plan_snapshot, self.executor.live_scene(), said())
+            live = self.executor.live_scene()
+            refs = outdated(plan_snapshot, live, said())
+            # A target can shift without changing version after the lift ends but before dispatch.
+            if not refs and early is not None and source is early and needs_stable_scene(early):
+                refs = moved_since(early, live)
             if refs:
                 self._outdated = True
                 self._moved.append(refs)
